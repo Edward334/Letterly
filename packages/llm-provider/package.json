@@ -1,0 +1,1 @@
+{"name":"@letterly/llm-provider","type":"module","scripts":{"test":"node --test test/*.test.mjs"},"exports":"./src/index.js"}

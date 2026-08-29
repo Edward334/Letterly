@@ -1,0 +1,19 @@
+[Unit]
+Description=Sage mail assistant gateway
+After=network.target
+
+[Service]
+Type=simple
+User=sage
+WorkingDirectory=/opt/letterly
+EnvironmentFile=/opt/letterly/.env
+ExecStart=/usr/bin/node /opt/letterly/apps/gateway/src/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/letterly/data
+
+[Install]
+WantedBy=multi-user.target
