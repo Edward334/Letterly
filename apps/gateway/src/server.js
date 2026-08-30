@@ -10,6 +10,8 @@ import { QQBotClient } from '@letterly/qq-bot-client';
 
 loadDotEnv();
 const port = Number(process.env.PORT ?? 8787);
+const host = process.env.SAGE_HOST ?? '127.0.0.1';
+const staticRoot = path.resolve(process.env.SAGE_WEB_ROOT ?? 'apps/web/dist');
 const store = new JsonStore(process.env.SAGE_DATA_FILE ?? './data/sage.sqlite');
 const sessions = new Map();
 const pool = new ProviderPool(loadProviders());
@@ -130,6 +132,22 @@ function json(res, status, value, headers = {}) { res.writeHead(status, { 'conte
 function readRawBody(req) { return new Promise((resolve, reject) => { const chunks = []; let length = 0; req.on('data', (chunk) => { length += chunk.length; if (length > 2_000_000) { reject(new Error('Payload too large')); req.destroy(); return; } chunks.push(chunk); }); req.on('end', () => resolve(Buffer.concat(chunks))); req.on('error', reject); }); }
 async function readBody(req) { const raw = await readRawBody(req); try { return raw.length ? JSON.parse(raw.toString('utf8')) : {}; } catch { throw new Error('Invalid JSON'); } }
 function publicMail(mail) { const { html, ...safe } = mail; return safe; }
+function serveStatic(req, res, url) {
+  if (!['GET', 'HEAD'].includes(req.method) || url.pathname.startsWith('/api/')) return false;
+  const requested = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+  const candidate = path.resolve(staticRoot, requested);
+  if (!candidate.startsWith(`${staticRoot}${path.sep}`)) return false;
+  let file = candidate;
+  try { if (!fs.statSync(file).isFile()) throw new Error('not a file'); } catch { file = path.join(staticRoot, 'index.html'); }
+  try {
+    const content = fs.readFileSync(file);
+    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
+    const headers = { 'content-type': types[path.extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' };
+    if (file.endsWith('index.html')) headers['cache-control'] = 'no-cache'; else headers['cache-control'] = 'public, max-age=31536000, immutable';
+    res.writeHead(200, headers); if (req.method === 'GET') res.end(content); else res.end();
+  } catch { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Not found'); }
+  return true;
+}
 function dateInZone(date, timezone) { return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date); }
 function mailForApproval(approval) { const mail = store.getMail(approval.mailId); return mail ? { approval, mail: { ...mail, thread: store.listThread(mail.threadId) } } : null; }
 function createApproval(mail, draft, status = 'pending') { const approval = { id: makeApprovalId(), mailId: mail.id, threadId: mail.threadId, status, risk: mail.risk, draft, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() }; store.addApproval(approval); store.upsertMail({ ...mail, approvalId: approval.id, status, statusLabel: status === 'waiting_for_agent' ? '等待模型恢复' : '待确认' }); return approval; }
@@ -258,6 +276,7 @@ async function route(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (req.method === 'OPTIONS') return json(res, 204, {});
   try {
+    if (serveStatic(req, res, url)) return;
     if (!originAllowed(req)) return json(res, 403, { error: 'Origin is not allowed' });
     if (req.method === 'POST' && url.pathname === '/api/auth/login') { if (!loginAllowed(req)) return json(res, 429, { error: 'Too many login attempts' }); const input = await readBody(req); if (!passwordMatches(input.password ?? '')) return json(res, 401, { error: 'Invalid credentials' }); setSession(res); store.addAudit({ type: 'login' }); return json(res, 200, { authenticated: true }); }
     if (req.method === 'POST' && url.pathname === '/api/auth/setup') {
@@ -366,7 +385,7 @@ async function handleQQEvent(req, res) {
 }
 
 const server = http.createServer(route);
-server.listen(port, () => console.log(`Sage gateway listening on http://localhost:${port}`));
+server.listen(port, host, () => console.log(`Sage gateway listening on http://${host}:${port}`));
 const intervalMs = Number(process.env.SAGE_POLL_INTERVAL_MS ?? 60_000);
 const scheduler = setInterval(() => scheduledTasks().catch((error) => store.addAudit({ type: 'scheduled_task_failed', error: error.message })), Math.max(intervalMs, 15_000));
 process.on('SIGTERM', () => { clearInterval(scheduler); server.close(() => { store.close(); process.exit(0); }); });

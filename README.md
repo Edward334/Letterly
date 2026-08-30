@@ -9,7 +9,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 `http://localhost:5173`。Gateway 默认运行在 `http://localhost:8787`，默认开启安全演示数据，不需要外部密钥即可体验收件箱、确认 ID、暂停自动回复和每日小结。
+打开 `http://localhost:5173`。开发环境使用 Vite 5173 端口并代理 `/api` 到 Gateway 8787；生产环境不需要 5173，Gateway 会同时托管 Web UI 和 API，只使用一个本地端口 `127.0.0.1:8787`。
 
 生产环境复制 `.env.example` 为 `.env`，设置 Cloud-Mail、QQ Bot 和至少一个 OpenAI-compatible provider 的凭据，并将 `SAGE_DEMO=false`。真实密钥只放在服务端环境变量或 VPS secret store，不要写入前端、Git 或日志。
 
@@ -40,7 +40,7 @@ Gateway 当前包含客户端包 `@letterly/cloud-mail-client`：
 
 ## VPS 部署
 
-要求 Node 24+、pnpm、Nginx 和一个专用系统用户。Node 24 用于内置 `node:sqlite`，无需额外原生数据库依赖。
+要求 Node 24+、pnpm、Cloudflare Tunnel 和一个专用系统用户。Node 24 用于内置 `node:sqlite`，无需额外原生数据库依赖。生产环境不需要在国内 VPS 上绑定域名，也不需要安装 Nginx；Gateway 在同一个 8787 端口托管 Web UI、API 和 QQ 回调。
 
 ```bash
 sudo useradd --system --home /opt/letterly --shell /usr/sbin/nologin sage
@@ -63,7 +63,57 @@ sudo systemctl enable --now sage-gateway
 sudo journalctl -u sage-gateway -f
 ```
 
-Web 静态文件在 `apps/web/dist`。将 `deploy/nginx.conf` 中的域名和证书路径改成实际值后启用 Nginx。QQ 开放平台回调地址设置为 `https://你的域名/api/qq/events`，事件签名密钥填入 `QQ_EVENT_SECRET`，并订阅 `C2C_MESSAGE_CREATE`。QQ 回调握手使用 `op=13`，普通事件使用官方 Ed25519 签名校验。
+### 单端口 Cloudflare Tunnel 部署
+
+生产环境只需要 Sage Gateway 的 `8787` 端口。Gateway 会从 `apps/web/dist` 托管 Web UI，并在同一个端口提供 `/api/*`，因此浏览器、API 和 QQ 回调共用一个公网 HTTPS 地址：
+
+```text
+浏览器 / QQ Bot -> https://sage.example.com
+                 -> Cloudflare Tunnel
+                 -> 127.0.0.1:8787
+                 -> Sage Web UI + API + QQ Webhook
+```
+
+VPS 不需要绑定域名，也不需要把 8787 暴露到公网：
+
+```bash
+sudo apt-get update
+sudo apt-get install -y curl ca-certificates
+# 按 Cloudflare 官方方式安装 cloudflared
+sudo install -d -m 700 /etc/cloudflared
+cloudflared tunnel login
+cloudflared tunnel create sage
+cloudflared tunnel route dns sage sage.example.com
+sudo cp deploy/cloudflared.yml.example /etc/cloudflared/config.yml
+sudo sed -i "s/YOUR_TUNNEL_ID/实际 tunnel id/g; s/sage.example.com/实际域名/g" /etc/cloudflared/config.yml
+sudo cp deploy/cloudflared.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cloudflared
+```
+
+`.env` 的关键生产配置：
+
+```env
+PORT=8787
+SAGE_HOST=127.0.0.1
+SAGE_WEB_ROOT=/opt/letterly/apps/web/dist
+SAGE_CORS_ORIGIN=https://sage.example.com
+SAGE_COOKIE_SECURE=true
+```
+
+启用 Sage：
+
+```bash
+sudo cp deploy/sage-gateway.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sage-gateway
+curl -fsS http://127.0.0.1:8787/api/health
+```
+
+公网访问地址：`https://sage.example.com`。
+QQ 开放平台回调地址：`https://sage.example.com/api/qq/events`。事件签名密钥填入 `QQ_EVENT_SECRET`，并订阅 `C2C_MESSAGE_CREATE`。QQ 回调握手使用 `op=13`，普通事件使用官方 Ed25519 签名校验。
+
+`deploy/nginx.conf` 作为可选的传统反代方案保留，不使用 Tunnel 时才需要它。
 
 首次进入 Web UI：
 
@@ -73,7 +123,7 @@ Web 静态文件在 `apps/web/dist`。将 `deploy/nginx.conf` 中的域名和证
 4. 在设置页生成 QQ 绑定码，用你的个人 QQ 主动私聊 Bot：`bind 绑定码`。
 5. 先保持低风险自动回复关闭或使用小额度观察；确认 Cloud-Mail 发信、QQ 通知、定时小结和备份均正常后再开启。
 
-`.env` 由已认证管理员在设置页服务端原子写入，敏感字段只显示“已设置”。修改管理员密码后重新登录。服务进程只监听本机，所有公网访问由 Nginx HTTPS 终止。
+`.env` 由已认证管理员在设置页服务端原子写入，敏感字段只显示“已设置”。修改管理员密码后重新登录。服务进程只监听本机，所有公网访问由 Cloudflare Tunnel HTTPS 终止。
 
 ## 备份与恢复
 
