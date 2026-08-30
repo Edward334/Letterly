@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Sage SQLite backup timer
+
+[Timer]
+OnCalendar=*-*-* 03:20:00
+Persistent=true
+Unit=sage-backup.service
+
+[Install]
+WantedBy=timers.target

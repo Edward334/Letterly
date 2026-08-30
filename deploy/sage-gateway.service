@@ -13,7 +13,7 @@ RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/opt/letterly/data
+ReadWritePaths=/opt/letterly/data /opt/letterly/.env
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Create a consistent Sage SQLite backup
+
+[Service]
+Type=oneshot
+User=sage
+Environment=APP_DIR=/opt/letterly
+Environment=BACKUP_DIR=/var/backups/sage
+ExecStart=/usr/local/sbin/sage-backup

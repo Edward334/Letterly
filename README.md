@@ -1,6 +1,6 @@
 # Letterly / Sage
 
-Sage 是一个部署在 VPS 上的邮件 AI 助手 MVP，使用 Cloud-Mail 收发邮件、QQ Bot 做通知和人工确认，并提供 Material 3 风格 Web UI。
+Sage 是一个可部署在 VPS 上的邮件 AI 助手产品，使用 Cloud-Mail 收发邮件、QQ Bot 做通知和人工确认，并提供 Material 3 风格 Web UI。Gateway、SQLite 持久化、策略引擎、模型故障切换、定时任务和管理员控制台均包含在本仓库中。
 
 ## 本地运行
 
@@ -40,14 +40,48 @@ Gateway 当前包含客户端包 `@letterly/cloud-mail-client`：
 
 ## VPS 部署
 
-安装 Node 20+ 和 pnpm 后：
+要求 Node 24+、pnpm、Nginx 和一个专用系统用户。Node 24 用于内置 `node:sqlite`，无需额外原生数据库依赖。
 
 ```bash
+sudo useradd --system --home /opt/letterly --shell /usr/sbin/nologin sage
+sudo install -d -o sage -g sage -m 750 /opt/letterly/data
+sudo -u sage git clone https://github.com/Edward334/Letterly /opt/letterly
+cd /opt/letterly
 pnpm install --prod=false
 pnpm build
+sudo cp .env.example /opt/letterly/.env
+sudo chown sage:sage /opt/letterly/.env
+sudo chmod 600 /opt/letterly/.env
+```
+
+编辑 `.env` 设置 Cloud-Mail、QQ Bot、QQ Webhook Secret 和至少两个 OpenAI-compatible provider。生产启动时若没有 `SAGE_ADMIN_PASSWORD_HASH`，服务日志会只输出一次 setup token；打开 Web UI 完成初始化后，该 token 会从 `.env` 清除。不要把 setup token、API key 或密码提交到 Git。
+
+```bash
 sudo cp deploy/sage-gateway.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now sage-gateway
+sudo journalctl -u sage-gateway -f
 ```
 
-Web 静态文件在 `apps/web/dist`，建议由 Nginx 通过 HTTPS 提供；Gateway 只监听本机。生产部署必须配置备份、日志轮转、健康检查和一键暂停自动回复。
+Web 静态文件在 `apps/web/dist`。将 `deploy/nginx.conf` 中的域名和证书路径改成实际值后启用 Nginx。QQ 开放平台回调地址设置为 `https://你的域名/api/qq/events`，事件签名密钥填入 `QQ_EVENT_SECRET`，并订阅 `C2C_MESSAGE_CREATE`。QQ 回调握手使用 `op=13`，普通事件使用官方 Ed25519 签名校验。
+
+首次进入 Web UI：
+
+1. 从 `journalctl -u sage-gateway` 获取 setup token。
+2. 输入 setup token 和至少 12 位管理员密码完成初始化。
+3. 在设置页填写 Cloud-Mail、QQ Bot、QQ 用户 OpenID 和 provider JSON。
+4. 在设置页生成 QQ 绑定码，用你的个人 QQ 主动私聊 Bot：`bind 绑定码`。
+5. 先保持低风险自动回复关闭或使用小额度观察；确认 Cloud-Mail 发信、QQ 通知、定时小结和备份均正常后再开启。
+
+`.env` 由已认证管理员在设置页服务端原子写入，敏感字段只显示“已设置”。修改管理员密码后重新登录。服务进程只监听本机，所有公网访问由 Nginx HTTPS 终止。
+
+## 备份与恢复
+
+使用 `deploy/backup.sh` 对 SQLite 做一致性快照，建议配置每日 systemd timer：
+
+```bash
+sudo install -m 750 deploy/backup.sh /usr/local/sbin/sage-backup
+sudo APP_DIR=/opt/letterly BACKUP_DIR=/var/backups/sage /usr/local/sbin/sage-backup
+```
+
+恢复前停止服务，将选定快照复制为 `/opt/letterly/data/sage.sqlite`，保留权限为 `sage:sage`、`640`，再启动服务并访问 `/api/health`、收件箱和审计页验证。恢复操作需要记录在运维审计中。

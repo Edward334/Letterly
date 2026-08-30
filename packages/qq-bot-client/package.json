@@ -1,1 +1,1 @@
-{"name":"@letterly/qq-bot-client","type":"module","exports":"./src/index.js"}
+{"name":"@letterly/qq-bot-client","type":"module","scripts":{"test":"node --test test/*.test.mjs"},"exports":"./src/index.js"}

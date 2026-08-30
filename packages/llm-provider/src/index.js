@@ -33,6 +33,7 @@ export class ProviderPool {
 async function defaultCall(provider, request) {
   const response = await fetch(`${provider.baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${provider.apiKey}` },
+    signal: AbortSignal.timeout(provider.timeoutMs ?? 45_000),
     body: JSON.stringify({ model: provider.model, messages: request.messages, temperature: 0.2 })
   });
   if (!response.ok) { const error = new Error(`Provider ${response.status}`); error.status = response.status; throw error; }
