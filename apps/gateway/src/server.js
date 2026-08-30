@@ -152,6 +152,15 @@ function dateInZone(date, timezone) { return new Intl.DateTimeFormat('en-CA', { 
 function mailForApproval(approval) { const mail = store.getMail(approval.mailId); return mail ? { approval, mail: { ...mail, thread: store.listThread(mail.threadId) } } : null; }
 function createApproval(mail, draft, status = 'pending') { const approval = { id: makeApprovalId(), mailId: mail.id, threadId: mail.threadId, status, risk: mail.risk, draft, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() }; store.addApproval(approval); store.upsertMail({ ...mail, approvalId: approval.id, status, statusLabel: status === 'waiting_for_agent' ? '等待模型恢复' : '待确认' }); return approval; }
 function currentDate() { return dateInZone(new Date(), store.state.settings.timezone); }
+function seedDemo() {
+  if (process.env.SAGE_DEMO !== 'true' || store.listMails().length) return;
+  const now = new Date();
+  const low = { id: 'demo-low-1', threadId: 'demo-thread-low', direction: 'inbound', from: 'hello@studio.example', to: 'sage@astryn.top', subject: '资料收到啦', text: '你好，想确认一下资料是否已经收到。', html: '<p>你好，想确认一下资料是否已经收到。</p>', summary: '对方确认资料是否收到，属于不重要的信息沟通。', receivedAt: new Date(now.getTime() - 3600000).toISOString(), risk: Risk.LOW, status: 'replied', statusLabel: '已自动回复', attachments: [] };
+  const high = { id: 'demo-high-2', threadId: 'demo-thread-high', direction: 'inbound', from: 'events@community.example', to: 'sage@astryn.top', subject: '下周活动时间确认', text: '请确认下周三下午是否方便参加活动。', html: '<p>请确认下周三下午是否方便参加活动。</p>', summary: '对方希望确认下周三下午的活动时间，需要本人决定。', receivedAt: new Date(now.getTime() - 1800000).toISOString(), risk: Risk.HIGH, status: 'pending', statusLabel: '待确认', attachments: [], approvalId: 'SAGE-DEAD000002' };
+  store.upsertMail(low); store.upsertMail(high);
+  store.addApproval({ id: high.approvalId, mailId: high.id, threadId: high.threadId, status: 'pending', risk: high.risk, draft: '你好，我是苍宿影的 AI 助手简言（Sage）。这个时间需要苍宿影本人确认，我已经把信息转交给他。', createdAt: high.receivedAt, expiresAt: new Date(now.getTime() + 86400000).toISOString() });
+  store.addAudit({ type: 'demo_seeded' });
+}
 
 function normalizeMail(raw) {
   const id = String(raw.emailId ?? raw.id);
@@ -166,6 +175,7 @@ function normalizeMail(raw) {
   if (!mail.summary) mail.summary = `${mail.from} 发来邮件：${mail.subject}`;
   return mail;
 }
+seedDemo();
 function threadContext(threadId) { return store.listThread(threadId).map((mail) => `[${mail.direction === 'inbound' ? '收到' : '已发送'}] ${mail.from} -> ${mail.to}\n主题：${mail.subject}\n${mail.text}`).join('\n\n'); }
 function safeDraft(mail, text) { return text?.trim() || `你好，我是苍宿影的 AI 助手简言（Sage）。我会先协助整理信息，最终确认仍需要苍宿影本人确认。\n\n关于“${mail.subject}”，我会先将信息转交给苍宿影。`; }
 async function generateDraft(mail, userInformation = '') {
