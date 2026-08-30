@@ -36,7 +36,7 @@ Gateway 当前包含客户端包 `@letterly/cloud-mail-client`：
 
 ## QQ 接入
 
-`@letterly/qq-bot-client` 封装了 access token 缓存刷新和 `POST /v2/users/{user_openid}/messages` C2C 发送。用户首次必须主动私聊 Bot 完成好友关系和一次性绑定，服务端只接受白名单 `openid` 的控制命令。QQ 主动单聊有关系级频控和好友关系要求，因此 Web UI 待办队列是强制兜底。
+`@letterly/qq-bot-client` 封装了 access token 缓存刷新和 `POST https://api.sgroup.qq.com/v2/users/{user_openid}/messages` C2C 发送。用户首次必须主动私聊 Bot 完成好友关系和一次性绑定，服务端只接受白名单 `openid` 的控制命令。QQ 主动单聊有关系级频控和好友关系要求，因此 Web UI 待办队列是强制兜底。
 
 ## VPS 部署
 
@@ -54,7 +54,7 @@ sudo chown sage:sage /opt/letterly/.env
 sudo chmod 600 /opt/letterly/.env
 ```
 
-编辑 `.env` 设置 Cloud-Mail、QQ Bot、QQ Webhook Secret 和至少两个 OpenAI-compatible provider。生产启动时若没有 `SAGE_ADMIN_PASSWORD_HASH`，服务日志会只输出一次 setup token；打开 Web UI 完成初始化后，该 token 会从 `.env` 清除。不要把 setup token、API key 或密码提交到 Git。
+编辑 `.env` 设置 Cloud-Mail、QQ Bot 和 QQ Webhook Secret。生产启动时若没有 `SAGE_ADMIN_PASSWORD_HASH`，服务日志会只输出一次 setup token；打开 Web UI 完成初始化后，该 token 会从 `.env` 清除。模型服务商、API Key、优先级和超时在 Web UI 的“AI 服务商”表单中配置，不需要手工维护 provider 配置。默认系统提示词、正式回复提示词和临时回复提示词也可在 Web UI 设置，服务端始终追加不可关闭的安全策略。不要把 setup token、API key 或密码提交到 Git。
 
 ```bash
 sudo cp deploy/sage-gateway.service /etc/systemd/system/
@@ -119,7 +119,7 @@ QQ 开放平台回调地址：`https://sage.example.com/api/qq/events`。事件�
 
 1. 从 `journalctl -u sage-gateway` 获取 setup token。
 2. 输入 setup token 和至少 12 位管理员密码完成初始化。
-3. 在设置页填写 Cloud-Mail、QQ Bot、QQ 用户 OpenID 和 provider JSON。
+3. 在设置页填写 Cloud-Mail、QQ 用户 OpenID，并在“AI 服务商”区域逐项添加 Base URL、模型、API Key、优先级和超时；提示词也在同页配置。
 4. 在设置页生成 QQ 绑定码，用你的个人 QQ 主动私聊 Bot：`bind 绑定码`。
 5. 先保持低风险自动回复关闭或使用小额度观察；确认 Cloud-Mail 发信、QQ 通知、定时小结和备份均正常后再开启。
 

@@ -470,7 +470,7 @@ Sage 不会替你创建模型账号或生成 API key。使用你选择的 OpenAI
 1. 注册/登录 provider 账户并完成余额、额度或实名认证要求。
 2. 在 API Keys/密钥页面创建一个只用于 Sage 的 key，权限尽量限制为模型推理，不要授予管理权限。
 3. 复制 provider 的 Base URL、模型名和 API key。
-4. 在 Web UI 的 provider JSON 中配置。provider 按 `priority` 从小到大调用，只有超时、网络错误、429 或 5xx 才切换。
+4. 在 Web UI 的“AI 服务商”表单中逐项填写 Base URL、模型和 API key。服务商按优先级从小到大调用，只有超时、网络错误、429 或 5xx 才切换。
 
 用临时环境变量验证兼容接口，不要把 key 写入命令历史：
 
@@ -520,36 +520,21 @@ openssl rand -hex 32
 - QQ App Secret：同一页面的 AppSecret
 - QQ Webhook Secret：QQ 事件回调设置中的签名密钥
 - QQ 用户 OpenID：首次绑定后自动写入，也可以从已记录事件确认
-- OpenAI-compatible providers JSON：模型 provider 官方控制台创建的 key
+- AI 服务商：在设置页点击“添加服务商”，逐项填写名称、Base URL、模型、API Key、优先级、超时和启用状态
 - 邮件轮询间隔、每日小结时间和时区
 - AI 身份、声明文案、说话风格和自动回复开关
 
 设置页写入的是 VPS 上的 `/opt/letterly/.env`。敏感字段只显示“已设置”，留空不会覆盖原密钥；写入后会立即重载 Cloud-Mail、QQ 和 provider 连接器。
 
-Provider 示例：
+Provider 配置方式：
 
-```json
-[
-  {
-    "name": "primary",
-    "baseUrl": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
-    "apiKey": "primary-key",
-    "priority": 1,
-    "enabled": true,
-    "timeoutMs": 45000
-  },
-  {
-    "name": "backup",
-    "baseUrl": "https://backup.example/v1",
-    "model": "backup-model",
-    "apiKey": "backup-key",
-    "priority": 2,
-    "enabled": true,
-    "timeoutMs": 45000
-  }
-]
-```
+1. 在设置页点击“添加服务商”。
+2. 为每个服务商填写名称、Base URL、模型、API Key、优先级和超时。
+3. 使用开关启用或停用服务商。
+4. 可以添加多个服务商，Sage 按优先级调用，并在可重试错误时自动切换。
+5. API Key 输入框留空表示保留已保存的 key；服务端只保存密钥，Web UI 不回显明文。
+
+不需要手工维护底层 provider 配置。`.env` 中的结构化数据是服务端内部格式，由 Web UI 自动维护。
 
 ## 7. QQ Bot 配置
 
