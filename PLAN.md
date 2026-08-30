@@ -176,7 +176,7 @@ QQ 不能作为无条件送达渠道：官方单聊接口要求用户 OpenID，�
 - Cloud-Mail API 文档确认邮件查询使用 `POST /api/public/emailList`，请求头为 `Authorization`，支持 `type=0` 收件、时间排序、分页，并返回 `emailId`、发件人、收件人、主题、HTML、纯文本和时间等字段；`full=1` 返回完整正文和附件字段。
 - Cloud-Mail 文档列出 `POST /api/email/send`，支持 `sendType=reply`、原邮件 `emailId` 和最多 10 个附件。具体认证方式与当前部署版本需要在实现前锁定。
 - Cloud-Mail 的 `POST /api/public/genToken` 会生成全局 token，重新生成会使旧 token 失效，且文档将开放 API 标记为已弃用；不能把该接口直接当成长期稳定认证方案。token 必须只存在于 VPS 的密钥存储/环境变量中，不进入前端和日志。
-- QQ 官方文档确认 access token 由 `POST https://api.bot.qq.com/app/getAppAccessToken` 获取，默认有效期约 7200 秒；单聊发送接口为 `POST /v2/users/{user_openid}/messages`。
+- QQ 官方文档确认 access token 由 `POST https://bots.qq.com/app/getAppAccessToken` 获取，默认有效期约 7200 秒；正式 OpenAPI 单聊发送接口为 `POST https://api.sgroup.qq.com/v2/users/{user_openid}/messages`。
 - QQ 官方文档确认主动单聊有 Bot 维度和单关系频控，单关系为 20 次/分钟，未认证 Bot 还有 30 次/分钟限制；错误码 `40054004` 表示无好友关系，`40034100` 表示主动消息超限。用户主动对话后，互动召回在未来 30 天最多按周期发送 4 条，因此 QQ 不是无条件送达渠道。
 - QQ 官方文档列出 `C2C_MESSAGE_CREATE` 事件，可用于处理用户主动私聊 Bot 的绑定和控制消息；事件回调验签、事件订阅和具体消息模板权限需要按应用后台实际状态配置并测试。
 

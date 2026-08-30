@@ -12,7 +12,7 @@ test('caches QQ access token and sends C2C message', async () => {
   await client.sendC2C('openid', 'hello');
   await client.sendC2C('openid', 'again');
   assert.equal(calls.filter((call) => call.url.includes('getAppAccessToken')).length, 1);
-  assert.match(calls[1].url, /v2\/users\/openid\/messages/);
+  assert.match(calls[1].url, /api\.sgroup\.qq\.com\/v2\/users\/openid\/messages/);
   assert.equal(calls[1].options.headers.authorization, 'QQBot access');
   assert.equal(JSON.parse(calls[1].options.body).content, 'hello');
 });
